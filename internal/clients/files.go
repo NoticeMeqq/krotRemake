@@ -25,7 +25,6 @@ type Card struct {
 	Base       string `json:"base"`  // путь к файлам без расширения (после Save)
 	AmneziaURL string `json:"amnezia_url,omitempty"`
 	CompatURL  string `json:"compat_url,omitempty"`
-	IncyURL    string `json:"incy_url,omitempty"`
 }
 
 // Kinds — расширения файлов карточки по виду клиента.
@@ -59,11 +58,6 @@ func SubCardOf(node string, c SubCard) Card {
 	if c.CompatURL != "" {
 		body += "\n\n# подписка без AWG (Happ и другие клиенты)\n" + c.CompatURL
 	}
-	var incyURL string
-	if strings.HasPrefix(c.SubURL, "https://") {
-		incyURL = "incy://import/" + c.SubURL
-		body += "\n\n# открыть подписку в INCY\n" + incyURL
-	}
 	body +=
 		"\n\n# отдельные входы — если приложение не берёт подписку\n" + strings.Join(c.Links, "\n") + "\n"
 	if c.Routing["happ"] != "" {
@@ -78,7 +72,7 @@ func SubCardOf(node string, c SubCard) Card {
 		qr = c.Links[0]
 	}
 	return Card{Kind: "sub", Node: node, Name: c.Name, Title: "Подписка · входов " + strconv.Itoa(count),
-		QR: qr, Body: body, AmneziaURL: c.AmneziaURL, CompatURL: c.CompatURL, IncyURL: incyURL, Hint: hint}
+		QR: qr, Body: body, AmneziaURL: c.AmneziaURL, CompatURL: c.CompatURL, Hint: hint}
 }
 
 // TGCardOf — карточка пользователя Telegram-прокси.

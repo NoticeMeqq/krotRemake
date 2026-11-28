@@ -166,7 +166,6 @@ export namespace main {
 	export class CardView {
 	    amnezia_url?: string;
 	    compat_url?: string;
-	    incy_url?: string;
 	    kind: string;
 	    node: string;
 	    name: string;
@@ -196,7 +195,6 @@ export namespace main {
 	        this.qrImage = source["qrImage"];
 	        this.amnezia_url = source["amnezia_url"];
 	        this.compat_url = source["compat_url"];
-	        this.incy_url = source["incy_url"];
 	    }
 	}
 	export class ClientList {

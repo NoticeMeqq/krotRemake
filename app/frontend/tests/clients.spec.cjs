@@ -1,14 +1,10 @@
 const {test, expect, entry} = require('./desktop-fixture.cjs');
 
 test('creates and manages a subscription with its AmneziaVPN profile', async ({page, openDesktop}) => {
-    await page.addInitScript(() => {
-        Object.defineProperty(navigator, 'clipboard', {value: {writeText: async (value) => { window.copiedLink = value; }}});
-    });
     let device = '';
     let published = false;
     const card = () => ({
         node: entry.name, kind: 'sub', name: device, body: 'https://vpn.example/u/fixture',
-        incy_url: 'incy://import/https://vpn.example/u/fixture',
         amnezia_url: published ? 'https://vpn.example/u/fixture.vpnuri' : '',
         compat_url: published ? 'https://vpn.example/u/compat' : '',
     });
@@ -31,8 +27,6 @@ test('creates and manages a subscription with its AmneziaVPN profile', async ({p
     const dialog = page.locator('#modal');
     await expect(dialog.getByText('✓ Клиент создан')).toBeVisible();
     await expect(dialog.getByRole('button', {name: 'Копировать ссылку AmneziaVPN'})).toBeVisible();
-    await dialog.getByRole('button', {name: 'Копировать ссылку INCY'}).click();
-    expect(await page.evaluate(() => window.copiedLink)).toBe('incy://import/https://vpn.example/u/fixture');
     await expect(dialog.getByRole('button', {name: 'Копировать подписку без AWG'})).toBeVisible();
     expect(calls('AddClient')).toEqual([[entry.name, 'combined', 'Phone']]);
 
