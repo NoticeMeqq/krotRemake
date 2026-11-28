@@ -51,7 +51,15 @@ with tempfile.TemporaryDirectory() as tmp:
     registry = {"schema": 2, "clients": {"Kisik-Mobile": original}, "vlessenc": {"encryption": "fixture"}}
     module["save_users"](registry)
     module["subs"](registry, xray, None, configs["sub"])
+    assert "incy_url" not in run("show", "Kisik-Mobile")
+    configs["sub"]["INCY_LAUNCHER"] = "1"
     previous_card = run("show", "Kisik-Mobile")
+    assert previous_card["incy_url"] == "https://vpn.example/g/original-feed-token/incy"
+    assert previous_card["sub_url"] == "https://vpn.example/u/original-feed-token"
+    assert previous_card["compat_url"] == "https://vpn.example/u/original-basic-token"
+    plain = dict(original)
+    del plain["amnezia"]
+    assert module["card"]("plain", {**registry, "clients": {"plain": plain}})["incy_url"] == "https://vpn.example/g/original-basic-token/incy"
     original_feed = (out / "original-feed-token").read_bytes()
     original_basic = (out / "original-basic-token").read_bytes()
     assert run("list", "--summary")["settings"]

@@ -2,10 +2,19 @@
 : "${VK_SUB_NAME:?}"
 port=443
 n=0
+verify_incy() {
+  local token=$1 response
+  response=$(curl -sS -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' --resolve "$VK_SUB_NAME:$port:127.0.0.1" --config - <<CONF
+url = "https://$VK_SUB_NAME/g/$token/incy"
+CONF
+)
+  [ "$response" = "302 incy://import/https://$VK_SUB_NAME/u/$token" ] || die "ссылка запуска INCY не ведёт на подписку"
+}
 for t in $(python3 -c 'import json;[print(c["token"]) for c in json.load(open("/etc/vpnkit/users.json"))["clients"].values()]'); do
   body=$(curl -s -m 10 --resolve "$VK_SUB_NAME:$port:127.0.0.1" "https://$VK_SUB_NAME/u/$t")
   k=$(base64 -d <<<"$body" 2>/dev/null | grep -c '://' || true)
   [ "$k" -ge 2 ] || die "подписка …${t: -4} отдаёт $k ссылок"
+  verify_incy "$t"
   n=$((n+1))
 done
 for t in $(python3 -c 'import json;[print(c["amnezia"]["token"]) for c in json.load(open("/etc/vpnkit/users.json"))["clients"].values() if c.get("amnezia")]'); do
@@ -19,9 +28,13 @@ for t in $(python3 -c 'import json;[print(c["amnezia"]["feed_token"]) for c in j
   decoded=$(base64 -d <<<"$body") || die "некорректный формат единой подписки INCY"
   [ "$(grep -c '^amneziawg://' <<<"$decoded")" = 1 ] || die "в единой подписке отсутствует профиль AmneziaWG"
   [ "$(grep -c '^vless://' <<<"$decoded")" -ge 2 ] || die "в единой подписке отсутствуют входы VLESS"
+  verify_incy "$t"
 done
-c=$(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$VK_SUB_NAME:$port:127.0.0.1" "https://$VK_SUB_NAME/u/$(head -c16 /dev/urandom | xxd -p)")
-[ "$c" = 404 ] || die "чужой токен отвечает $c, а не 404"
+unknown=$(head -c16 /dev/urandom | xxd -p)
+for path in "/u/$unknown" "/g/$unknown/incy"; do
+  c=$(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$VK_SUB_NAME:$port:127.0.0.1" "https://$VK_SUB_NAME$path")
+  [ "$c" = 404 ] || die "чужой токен отвечает $c, а не 404"
+done
 r=""
 if [ "${VK_ROUTING:-1}" = 1 ]; then
   for pa in happ:h incy:i; do

@@ -22,6 +22,7 @@ type SubCard struct {
 	Links      []string `json:"links"`
 	AmneziaURL string   `json:"amnezia_url"`
 	CompatURL  string   `json:"compat_url"`
+	IncyURL    string   `json:"incy_url"`
 	// Routing — ссылки на правила маршрутизации для приложений: "happ", "incy" → https://…/h, /i
 	Routing map[string]string `json:"routing"`
 }

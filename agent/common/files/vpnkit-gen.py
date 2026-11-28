@@ -633,15 +633,19 @@ def card(name, u):
     c = u["clients"][name]
     out = {"name": name, "links": links(name, c, u, x, h)}
     if s:
-        prefix = f"https://{s['SUB_NAME']}/u/"
-        out["sub_url"] = prefix + c["token"]
+        origin = f"https://{s['SUB_NAME']}"
+        prefix = origin + "/u/"
+        token = c["token"]
         profile = c.get("amnezia")
         if profile:
             out["amnezia_url"] = prefix + profile["token"] + ".vpnuri"
             feed_id = profile.get("feed_token")
             if feed_id and amnezia_share_link(name, profile) and os.path.isfile(os.path.join(s["OUTDIR"], feed_id)):
-                out["compat_url"] = out["sub_url"]
-                out["sub_url"] = prefix + feed_id
+                out["compat_url"] = prefix + token
+                token = feed_id
+        out["sub_url"] = prefix + token
+        if s.get("INCY_LAUNCHER") == "1":
+            out["incy_url"] = f"{origin}/g/{token}/incy"
         if s.get("ROUTING", "1") == "1":
             out["routing"] = {"happ": f"https://{s['SUB_NAME']}/h", "incy": f"https://{s['SUB_NAME']}/i"}
     return out

@@ -8,7 +8,7 @@
 put /usr/local/sbin/vpnkit-gen.py 755 < "$VK_RUN/src/vpnkit-gen.py"
 OUT=/var/www/vpnkit-sub/u
 mkdir -p "$OUT"
-printf '# vpnkit subscriptions. Пишет пульт.\nSUB_NAME=%s\nOUTDIR=%s\nROUTING=%s\nROUTING_NAME=%s\n' \
+printf '# vpnkit subscriptions. Пишет пульт.\nSUB_NAME=%s\nOUTDIR=%s\nROUTING=%s\nROUTING_NAME=%s\nINCY_LAUNCHER=1\n' \
   "$VK_SUB_NAME" "$OUT" "$VK_ROUTING" "$VK_ROUTING_NAME" | put /etc/vpnkit/sub.env 600
 snapshot "/etc/nginx/vpnkit.d/$VK_SUB_NAME-site-routing.conf"   # его пишет генератор
 cat <<EOF | put "/etc/nginx/vpnkit.d/$VK_SUB_NAME-site-sub.conf" 644
@@ -21,6 +21,15 @@ location ^~ /u/ {
     default_type text/plain;
     add_header Cache-Control "no-store" always;
     try_files \$uri =404;
+}
+location ^~ /g/ {
+    access_log off;
+    error_log /dev/null crit;
+    add_header Cache-Control "no-store" always;
+    add_header Referrer-Policy "no-referrer" always;
+    if (\$uri !~ "^/g/(?<incy_token>[0-9a-f]{32})/incy\$") { return 404; }
+    if (!-f $OUT/\$incy_token) { return 404; }
+    return 302 incy://import/https://$VK_SUB_NAME/u/\$incy_token;
 }
 EOF
 nginx -t -q

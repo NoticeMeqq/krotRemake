@@ -351,6 +351,8 @@ def card_text(name):
                   "", "Подписка без AWG:", c["compat_url"]]
     elif c.get("sub_url"):
         lines += ["", "Подписка (Happ, v2rayNG, Hiddify):", c["sub_url"]]
+    if c.get("incy_url"):
+        lines += ["", "Открыть в INCY:", c["incy_url"]]
     for k, v in (c.get("routing") or {}).items():
         lines.append(f"Маршруты {k}: {v}")
     return "\n".join(lines), c
