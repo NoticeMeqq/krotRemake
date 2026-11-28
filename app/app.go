@@ -34,6 +34,7 @@ type App struct {
 	ctx      context.Context
 	mu       sync.Mutex
 	clientMu sync.Mutex
+	backupMu sync.Mutex
 	invPath  string
 	inv      *inventory.Inventory
 	sec      *secrets.Store

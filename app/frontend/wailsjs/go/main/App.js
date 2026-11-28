@@ -82,6 +82,10 @@ export function CreateBackup(arg1) {
   return window['go']['main']['App']['CreateBackup'](arg1);
 }
 
+export function DeleteOldBackups(arg1, arg2, arg3) {
+  return window['go']['main']['App']['DeleteOldBackups'](arg1, arg2, arg3);
+}
+
 export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }

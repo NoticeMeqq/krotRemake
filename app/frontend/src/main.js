@@ -3,7 +3,7 @@
 import {
     GetState, PickInventory, Unlock, Status, Clients,
     AddClient, ShowClient, DelClient, OpenClientsFolder, PublishSubAmnezia,
-    Modules, Install, Answer, Backups, CreateBackup, PullBackup, RestoreClients,
+    Modules, Install, Answer, Backups, CreateBackup, DeleteOldBackups, PullBackup, RestoreClients,
 } from '../wailsjs/go/main/App';
 import {EventsOn} from '../wailsjs/runtime/runtime';
 import {$, closeModal, el, toast, errText} from './util.js';
@@ -180,8 +180,43 @@ const backupCache = {};   // узел → {list, report, busy}
 
 async function loadBackups(node) {
     const b = backupCache[node] = backupCache[node] || {};
-    try { b.list = await Backups(node) || []; } catch (e) { b.error = errText(e); }
+    try {
+        b.list = await Backups(node) || [];
+        delete b.error;
+    } catch (e) {
+        delete b.list;
+        b.error = errText(e);
+    }
     if (current === node) renderNode();
+}
+
+function confirmBackupCleanup(node, st) {
+    const [newest, ...older] = st.list;
+    const cancel = el('button', {class: 'ghost', onclick: closeModal}, 'Отмена');
+    const confirm = el('button', {class: 'danger', onclick: async () => {
+        if (st.busy) return;
+        st.busy = 'cleanup';
+        delete st.report;
+        closeModal();
+        if (current === node) renderNode();
+        try {
+            const count = await DeleteOldBackups(node, newest.name, older.map((f) => f.name));
+            st.report = {bad: false, text: 'Удалено копий: ' + count};
+        } catch (e) {
+            st.report = {bad: true, text: errText(e)};
+        } finally {
+            st.busy = null;
+            await loadBackups(node);
+        }
+    }}, 'Удалить копии');
+    $('modal-body').replaceChildren(
+        el('h2', {}, 'Удалить старые копии'),
+        el('p', {}, node + ' · К удалению на этом компьютере: ' + older.length),
+        el('p', {}, 'Останется: ', el('strong', {}, newest.name)),
+        el('div', {class: 'row'}, confirm, cancel),
+    );
+    $('modal').hidden = false;
+    cancel.focus();
 }
 
 function backupsCard(n) {
@@ -211,10 +246,15 @@ function backupsCard(n) {
         st.busy === 'pull' ? 'Забираю…' : 'Забрать свежую копию');
     const create = el('button', {class: 'small', disabled, onclick: () => saveBackup('create', CreateBackup)},
         st.busy === 'create' ? 'Создаю и скачиваю…' : 'Создать копию сейчас');
+    const cleanup = el('button', {
+        class: 'ghost small',
+        disabled: st.busy || (st.list?.length || 0) < 2 ? '' : null,
+        onclick: () => confirmBackupCleanup(n.name, st),
+    }, st.busy === 'cleanup' ? 'Удаляю…' : 'Удалить старые копии');
     const rows = (st.list || []).slice(0, 5).map((f) => {
         const kids = [el('span', {}, `${f.at} · ${(f.size / 1024).toFixed(0)} КБ`)];
         if (n.role === 'entry' || n.role === 'solo') {
-            const rb = el('button', {class: 'ghost small'}, 'Восстановить клиентов');
+            const rb = el('button', {class: 'ghost small', disabled}, 'Восстановить клиентов');
             let armed = false;
             rb.addEventListener('click', async () => {
                 if (!armed) {
@@ -236,9 +276,10 @@ function backupsCard(n) {
         return el('li', {class: 'brow'}, ...kids);
     });
     return el('div', {class: 'card'},
-        el('h3', {class: 'bar'}, 'Резервные копии', el('div', {class: 'server-info-actions'}, pull, create)),
+        el('h3', {class: 'bar'}, 'Резервные копии', el('div', {class: 'server-info-actions'}, pull, create, cleanup)),
         st.report ? el('div', {class: st.report.bad ? 'checks bad' : 'checks ok'}, st.report.text) : null,
-        rows.length ? el('ul', {class: 'mods'}, rows) : el('div', {class: 'muted small'}, 'На этом компьютере копий узла пока нет.'),
+        st.error ? el('div', {class: 'err'}, st.error) : rows.length ? el('ul', {class: 'mods'}, rows)
+            : el('div', {class: 'muted small'}, 'На этом компьютере копий узла пока нет.'),
         el('div', {class: 'muted small', style: 'margin-top:8px'}, 'Копии зашифрованы ключом этого компьютера: сервер их делает, но прочитать не может. Восстановление возвращает клиентов подписки и Telegram из копии, а AWG — из хранилища пульта, без перевыдачи.'));
 }
 

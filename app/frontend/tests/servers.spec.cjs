@@ -111,3 +111,26 @@ test('creates and verifies a backup separately from downloading an existing one'
     expect(calls('CreateBackup')).toEqual([[exit.name]]);
     expect(calls('PullBackup')).toEqual([[exit.name]]);
 });
+
+test('requires confirmation to remove old local backups and refreshes the selected node', async ({page, openDesktop}) => {
+    const newest = {name: 'ru-new.tar.gz.age', at: '28.11.2026 14:00', size: 4096};
+    const older = {name: 'ru-old.tar.gz.age', at: '27.11.2026 14:00', size: 3072};
+    let archives = [newest, older];
+    const calls = await openDesktop({
+        Backups: (node) => node === entry.name ? archives : [],
+        DeleteOldBackups: () => { archives = [newest]; return 1; },
+    });
+    const panel = page.locator('.card').filter({has: page.getByRole('heading', {name: 'Резервные копии'})});
+    const cleanup = panel.getByRole('button', {name: 'Удалить старые копии'});
+    const modal = page.locator('#modal');
+    await cleanup.click();
+    await expect(modal.getByText(newest.name)).toBeVisible();
+    await modal.getByRole('button', {name: 'Отмена'}).click();
+    expect(calls('DeleteOldBackups')).toEqual([]);
+    await cleanup.click();
+    await modal.getByRole('button', {name: 'Удалить копии'}).click();
+    await expect(panel.getByText('Удалено копий: 1')).toBeVisible();
+    await expect(panel.getByText(/27\.11\.2026/)).toHaveCount(0);
+    await expect(cleanup).toBeDisabled();
+    expect(calls('DeleteOldBackups')).toEqual([[entry.name, newest.name, [older.name]]]);
+});
