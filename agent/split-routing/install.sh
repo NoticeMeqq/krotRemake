@@ -25,6 +25,8 @@ wildberries.com ya.cc yandex.com yandex.net yastatic.net"
     echo "server=/$z/$VK_RU_RESOLVER"
     echo "nftset=/$z/4#inet#vpnkit_split#ru_domains"
   done
+  # Для Госуслуг российский DNS возвращает адреса, часть которых недоступна через WARP.
+  echo "server=/gosuslugi.ru/1.1.1.1"
 } | put /etc/dnsmasq.d/10-vpnkit-split.conf 644
 apt_install dnsmasq bind9-dnsutils
 if grep -qxF dnsmasq "$VK_RUN/packages.installed" 2>/dev/null; then echo dnsmasq >> "$VK_RUN/created.list"; fi
