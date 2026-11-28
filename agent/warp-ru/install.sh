@@ -2,10 +2,11 @@
 # Работает поверх split-routing: ядерные клиенты (метка 0x1) и xray (outbound ru-exit, метка 0x4) идут в таблицу 201.
 # При обрыве WARP сторож сам возвращает российский трафик на прямой выход; нового аккаунта хватает без участия человека.
 # Описание — docs/20-server-modules/warp-ru.md
-for f in warp-ru i1.txt endpoints bypass-domains; do [ -s "$VK_RUN/src/$f" ] || die "нет файла $f от пульта"; done
+for f in warp-ru warp-bypass.py i1.txt endpoints bypass-domains; do [ -s "$VK_RUN/src/$f" ] || die "нет файла $f от пульта"; done
 apt_install python3 curl
 mkdir -p /etc/warp-ru /var/lib/warp-ru; chmod 700 /etc/warp-ru
 
+put /usr/local/sbin/vpnkit-warp-bypass 755 < "$VK_RUN/src/warp-bypass.py"
 put /usr/local/sbin/warp-ru 755 < "$VK_RUN/src/warp-ru"
 put /etc/warp-ru/i1.txt 600 < "$VK_RUN/src/i1.txt"
 put /etc/warp-ru/endpoints 644 < "$VK_RUN/src/endpoints"
@@ -41,7 +42,7 @@ U
 [ -e /etc/systemd/system/multi-user.target.wants/warp-ru.service ] || echo warp-ru.service >> "$VK_RUN/created.list"
 systemctl daemon-reload
 systemctl enable -q warp-ru.service
-if changed /usr/local/sbin/warp-ru || changed /etc/warp-ru/ || changed /etc/systemd/system/warp-ru.service || ! systemctl is-active -q warp-ru; then
+if changed /usr/local/sbin/warp-ru || changed /usr/local/sbin/vpnkit-warp-bypass || changed /etc/warp-ru/ || changed /etc/systemd/system/warp-ru.service || ! systemctl is-active -q warp-ru; then
   systemctl restart warp-ru
 fi
 

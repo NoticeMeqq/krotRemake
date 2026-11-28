@@ -110,8 +110,7 @@ N
 }
 
 stop() {
-	for ip in $(cat "$STATE/bypass.ips" 2>/dev/null); do ip rule del to "$ip/32" lookup main priority 202 2>/dev/null; done
-	rm -f "$STATE/bypass.ips"
+	/usr/local/sbin/vpnkit-warp-bypass clear "$DIR" "$STATE"
 	rules_del
 	ip route flush table $TBL 2>/dev/null
 	nft delete table ip warpru 2>/dev/null
@@ -122,14 +121,7 @@ stop() {
 # Сайты, которые открываются напрямую, но не через Cloudflare (блокируют его адреса), идут напрямую и для
 # клиентов на ядерной маршрутизации: адреса доменов из bypass-domains получают правило «в main».
 bypass() {
-	local f="$DIR/bypass-domains" new="$STATE/bypass.new" ip
-	[ -f "$f" ] || return 0
-	: > "$new"
-	for d in $(sed 's/#.*//; s/^domain://' "$f"); do getent ahostsv4 "$d" | awk '{print $1}' | sort -u >> "$new"; done
-	sort -u -o "$new" "$new"
-	for ip in $(comm -13 "$new" "$STATE/bypass.ips" 2>/dev/null); do ip rule add to "$ip/32" lookup main priority 202 2>/dev/null; done
-	for ip in $(comm -23 "$STATE/bypass.ips" "$new" 2>/dev/null); do ip rule del to "$ip/32" lookup main priority 202 2>/dev/null; done
-	mv "$new" "$STATE/bypass.ips"
+	/usr/local/sbin/vpnkit-warp-bypass refresh "$DIR" "$STATE"
 }
 
 # Новый анонимный аккаунт WARP. API Cloudflare с msk напрямую недоступен, поэтому запрос идёт с адреса
@@ -183,8 +175,7 @@ rotate() {
 watch() {
 	local ok=0 bad=0 mode=direct n=0
 	while :; do
-		[ $((n % 40)) -eq 0 ] && bypass
-		n=$((n + 1))
+		if [ "$n" -ne 0 ] || bypass; then n=$(((n + 1) % 40)); fi
 		if probe || probe; then
 			bad=0; ok=$((ok + 1))
 			if [ $mode = direct ] && [ $ok -ge 2 ]; then exit_warp; mode=warp; log "связь есть, российский трафик идёт через WARP"; fi
