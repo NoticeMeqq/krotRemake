@@ -55,8 +55,8 @@ with tempfile.TemporaryDirectory() as tmp:
     configs["sub"]["INCY_LAUNCHER"] = "1"
     previous_card = run("show", "Kisik-Mobile")
     assert previous_card["incy_url"] == "https://vpn.example/g/original-feed-token/incy"
-    assert previous_card["sub_url"] == "https://vpn.example/u/original-feed-token"
-    assert previous_card["compat_url"] == "https://vpn.example/u/original-basic-token"
+    assert previous_card["sub_url"] == "https://vpn.example/u/" + original["amnezia"]["feed_token"]
+    assert previous_card["compat_url"] == "https://vpn.example/u/" + original["token"]
     plain = dict(original)
     del plain["amnezia"]
     assert module["card"]("plain", {**registry, "clients": {"plain": plain}})["incy_url"] == "https://vpn.example/g/original-basic-token/incy"
