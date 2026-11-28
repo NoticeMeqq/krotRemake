@@ -584,6 +584,10 @@ function showCard(card, fresh) {
         await navigator.clipboard.writeText(card.compat_url);
         toast('Ссылка без AWG скопирована');
     }}, 'Копировать подписку без AWG') : null;
+    const copyIncy = card.incy_url ? el('button', {class: 'ghost', onclick: async () => {
+        await navigator.clipboard.writeText(card.incy_url);
+        toast('Ссылка INCY скопирована');
+    }}, 'Копировать ссылку INCY') : null;
     const del = el('button', {class: 'danger'}, 'Удалить клиента');
     let armed = false;
     del.addEventListener('click', async () => {
@@ -611,7 +615,7 @@ function showCard(card, fresh) {
             fresh ? el('div', {class: 'checks ok', style: 'margin-top:6px'}, '✓ Клиент создан') : null,
             el('p', {}, card.hint),
             el('pre', {}, card.body),
-            el('div', {class: 'row'}, copy, copyAll, el('button', {class: 'ghost', onclick: () => OpenClientsFolder(card.node)}, 'Папка с файлами')),
+            el('div', {class: 'row'}, copy, copyIncy, copyAll, el('button', {class: 'ghost', onclick: () => OpenClientsFolder(card.node)}, 'Папка с файлами')),
             card.kind === 'sub' ? el('div', {},
                 el('div', {class: 'row'}, amnezia, copyCompat, copyAmnezia),
                 el('div', {class: 'muted'}, card.compat_url
