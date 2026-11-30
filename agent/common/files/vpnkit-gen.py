@@ -15,6 +15,7 @@
   amnezia-publish <имя>   опубликовать профиль vpn:// из stdin
   add-amnezia <имя>       создать подписку с профилем vpn:// из stdin
   amnezia-unpublish <имя> убрать ссылку на профиль
+  amnezia-ipv6 <имя>   опубликовать выделенный IPv6 в подписке INCY (адрес из stdin, пусто — отключить)
   settings-show|settings-save [имя]   параметры AmneziaWG или мастер-профиля; запись читает JSON из stdin
   list             имена клиентов
   tg-add|tg-del|tg-show <имя>, tg-list   то же для пользователей MTProxy (telemt)
@@ -225,7 +226,7 @@ def links(name, c, u, x, h):
     return out
 
 
-def amnezia_profile(name, link, settings):
+def amnezia_profile(name, link, settings, ipv6=None):
     """Render INCY and AmneziaVPN exports from the same client settings."""
     if not re.fullmatch(r"vpn://[A-Za-z0-9_-]{1,16377}", link):
         return None
@@ -263,6 +264,11 @@ def amnezia_profile(name, link, settings):
                     raw = json.dumps(profile, ensure_ascii=False, separators=(",", ":")).encode()
                     packet = len(raw).to_bytes(4, "big") + zlib.compress(raw)
                     link = "vpn://" + base64.urlsafe_b64encode(packet).decode().rstrip("=")
+                if ipv6:
+                    address = ipaddress.IPv6Address(ipv6)
+                    ipv4 = ipaddress.IPv4Address(config["client_ip"])
+                    conf = set_conf_value(conf, "Interface", "Address", f"{ipv4}/32, {address}/128")
+                    conf = set_conf_value(conf, "Interface", "MTU", 1280)
                 encoded = base64.urlsafe_b64encode(conf.encode()).decode().rstrip("=")
                 return link, f"amneziawg://{encoded}#{quote(name + ' · AmneziaWG', safe='')}"
     except (ValueError, TypeError, KeyError, AttributeError, zlib.error):
@@ -307,7 +313,7 @@ def subs(u, x, h, s):
         profile = c.get("amnezia")
         if not profile:
             continue
-        exports = amnezia_profile(name, profile["link"], c.get("settings", {}))
+        exports = amnezia_profile(name, profile["link"], c.get("settings", {}), profile.get("ipv6"))
         if exports:
             if not profile.get("feed_token"):
                 profile["feed_token"] = secrets.token_hex(16)
@@ -747,6 +753,8 @@ def publish_amnezia(cmd, name, u):
         if not amnezia_share_link(name, {"link": link}):
             sys.exit("ожидалась ссылка vpn:// с профилем AmneziaWG от Крота")
         profile = c.setdefault("amnezia", {"token": secrets.token_hex(16)})
+        if profile.get("link") != link:
+            profile.pop("ipv6", None)
         profile["link"] = link
         save_users(u)
         subs(u, env("xray"), env("hy2"), s)
@@ -754,6 +762,45 @@ def publish_amnezia(cmd, name, u):
         remove_amnezia_files(c.pop("amnezia", None), s)
         save_users(u)
     print(json.dumps(card(name, u), ensure_ascii=False))
+
+
+def publish_amnezia_ipv6(name, u):
+    s = env("sub")
+    c = u["clients"][name]
+    profile = c.get("amnezia")
+    if not s or not profile or not profile.get("feed_token"):
+        sys.exit("у клиента нет опубликованной подписки AmneziaWG")
+    raw = sys.stdin.read(129).strip()
+    address = None
+    if raw:
+        try:
+            address = ipaddress.IPv6Address(raw)
+            if not address.is_global or address.is_multicast or address.scope_id:
+                raise ValueError()
+        except ValueError:
+            sys.exit("ожидался выделенный глобальный IPv6-адрес без префикса")
+    old = profile.get("ipv6")
+    settings = c.get("settings", {})
+    exports = amnezia_profile(name, profile["link"], settings, str(address) if address else None)
+    if not exports:
+        sys.exit("не удалось подготовить опубликованный профиль AmneziaWG")
+    proxy_links = links(name, c, u, env("xray"), env("hy2"))
+    if address:
+        profile["ipv6"] = str(address)
+    else:
+        profile.pop("ipv6", None)
+    save_users(u)
+    try:
+        publish_profile(s["OUTDIR"], profile, proxy_links, exports)
+    except (Exception, SystemExit):
+        if old:
+            profile["ipv6"] = old
+        else:
+            profile.pop("ipv6", None)
+        save_users(u)
+        publish_profile(s["OUTDIR"], profile, proxy_links, amnezia_profile(name, profile["link"], settings, old))
+        raise
+    print(f"{name}: IPv6 {'опубликован' if address else 'отключён'}")
 
 
 def read_settings():
@@ -797,7 +844,7 @@ def subscription_settings(cmd, args):
     if settings != old:
         profile = c.get("amnezia")
         if profile:
-            exports = amnezia_profile(name, profile["link"], settings)
+            exports = amnezia_profile(name, profile["link"], settings, profile.get("ipv6"))
             if not exports or not profile.get("feed_token"):
                 sys.exit("не удалось подготовить опубликованный профиль AmneziaWG")
             proxy_links = links(name, c, u, env("xray"), env("hy2"))
@@ -809,7 +856,8 @@ def subscription_settings(cmd, args):
             except (Exception, SystemExit):
                 c["settings"] = old
                 save_users(u)
-                publish_profile(s["OUTDIR"], profile, proxy_links, amnezia_profile(name, profile["link"], old))
+                exports = amnezia_profile(name, profile["link"], old, profile.get("ipv6"))
+                publish_profile(s["OUTDIR"], profile, proxy_links, exports)
                 raise
     print(json.dumps(settings))
 
@@ -847,7 +895,7 @@ def main():
             print("\n".join(names))
         return
     commands = ("add", "del", "show") if tg else (
-        "add", "add-amnezia", "del", "show", "amnezia-publish", "amnezia-unpublish")
+        "add", "add-amnezia", "del", "show", "amnezia-publish", "amnezia-unpublish", "amnezia-ipv6")
     if len(a) != 2 or cmd not in commands:
         sys.exit("использование: vpnkit-gen.py build | [tg-]list | [tg-]add|del|show <имя>")
     name = a[1]
@@ -871,7 +919,10 @@ def main():
     elif cmd.startswith("amnezia-"):
         if name not in u[reg]:
             sys.exit(f"клиента {name} нет")
-        publish_amnezia(cmd, name, u)
+        if cmd == "amnezia-ipv6":
+            publish_amnezia_ipv6(name, u)
+        else:
+            publish_amnezia(cmd, name, u)
     elif cmd == "del":
         if name not in u[reg]:
             sys.exit(f"клиента {name} нет")

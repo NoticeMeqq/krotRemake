@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return json.loads(result.getvalue())
 
     conf = "[Interface]\nPrivateKey = original-key\nMTU = 1260\nDNS = 10.9.2.1\n\n[Peer]\nEndpoint = vpn.example:51820\nPersistentKeepalive = 25\n"
-    inner = json.dumps({"config": conf, "mtu": "1260", "persistent_keep_alive": "25"})
+    inner = json.dumps({"config": conf, "mtu": "1260", "persistent_keep_alive": "25", "client_ip": "10.9.2.7"})
     raw = json.dumps({"dns1": "10.9.2.1", "dns2": "10.9.2.1", "containers": [
         {"container": "amnezia-awg2", "awg": {"last_config": inner}}]}).encode()
     link = "vpn://" + encode(len(raw).to_bytes(4, "big") + zlib.compress(raw))
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as tmp:
     packet = decode((out / "original-vpn-token.vpnuri").read_text().strip()[6:])
     rendered = json.loads(zlib.decompress(packet[4:]))
     rendered_config = json.loads(rendered["containers"][0]["awg"]["last_config"])
-    assert rendered_config == {"config": edited_conf, "mtu": "1240", "persistent_keep_alive": "0"}
+    assert rendered_config == {"config": edited_conf, "mtu": "1240", "persistent_keep_alive": "0", "client_ip": "10.9.2.7"}
     assert (rendered["dns1"], rendered["dns2"]) == ("1.1.1.1", "1.0.0.1")
 
     run("settings-save", data={"mtu": 1300})
@@ -94,6 +94,33 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             raise AssertionError(bad)
     assert run("settings-show", "Kisik-Mobile") == defaults
+    run("settings-save", "Kisik-Mobile", data={})
+    assert (out / "original-feed-token").read_bytes() == original_feed
+    assert (out / "original-vpn-token.vpnuri").read_text().strip() == link
+
+    def configure_ipv6(address):
+        sys.stdin = io.StringIO(address)
+        with contextlib.redirect_stdout(io.StringIO()):
+            module["publish_amnezia_ipv6"]("Kisik-Mobile", module["load_users"]())
+
+    configure_ipv6("2600::7")
+    assert run("show", "Kisik-Mobile") == previous_card
+    assert (out / "original-basic-token").read_bytes() == original_basic
+    assert (out / "original-vpn-token.vpnuri").read_text().strip() == link
+    run("settings-save", "Kisik-Mobile", data={"mtu": 1240})
+    registry = module["load_users"]()
+    module["subs"](registry, xray, None, configs["sub"])
+    awg = decode((out / "original-feed-token").read_text()).decode().splitlines()[-1]
+    dual_conf = decode(awg.split("://", 1)[1].split("#", 1)[0]).decode()
+    assert "Address = 10.9.2.7/32, 2600::7/128\n" in dual_conf
+    assert "MTU = 1280\n" in dual_conf and "PrivateKey = original-key\n" in dual_conf
+    try:
+        configure_ipv6("fe80::7")
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("link-local address accepted")
+    configure_ipv6("")
     run("settings-save", "Kisik-Mobile", data={})
     assert (out / "original-feed-token").read_bytes() == original_feed
     assert (out / "original-vpn-token.vpnuri").read_text().strip() == link
